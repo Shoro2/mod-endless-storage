@@ -280,6 +280,25 @@ local function UpdateReagentDisplay()
 end
 
 ---------------------------------------------------------------------------
+-- One refresh per frame
+---------------------------------------------------------------------------
+
+-- Reading a reagent the client does not know yet asks the server for it, and every such request fires
+-- its own TRADE_SKILL_UPDATE when the answer comes. A refresh inside that event asks again for all
+-- reagents still missing, so each answer multiplied the next ones until the client froze.
+local refreshFrame = CreateFrame("Frame")
+refreshFrame:Hide()
+refreshFrame:SetScript("OnUpdate", function(self)
+	self:Hide()
+	UpdateReagentDisplay()
+	UpdateRecipeList()
+end)
+
+local function QueueRefresh()
+	refreshFrame:Show()
+end
+
+---------------------------------------------------------------------------
 -- Hook the TradeSkill frame
 ---------------------------------------------------------------------------
 
@@ -288,14 +307,10 @@ local function HookTradeSkillFrame()
 	craftingHooked = true
 
 	-- Post-hook recipe selection to update reagent display
-	hooksecurefunc("TradeSkillFrame_SetSelection", function(id)
-		UpdateReagentDisplay()
-	end)
+	hooksecurefunc("TradeSkillFrame_SetSelection", QueueRefresh)
 
 	-- Post-hook list update to show combined craft counts in recipe list
-	hooksecurefunc("TradeSkillFrame_Update", function()
-		UpdateRecipeList()
-	end)
+	hooksecurefunc("TradeSkillFrame_Update", QueueRefresh)
 
 	-- Hide storage buttons and restore originals when tradeskill closes
 	TradeSkillFrame:HookScript("OnHide", function()
@@ -318,8 +333,7 @@ eventFrame:SetScript("OnEvent", function(self, event)
 		AIO.Handle("EndlessStorage", "RequestStorageCounts")
 		HookTradeSkillFrame()
 	elseif event == "BAG_UPDATE" then
-		UpdateReagentDisplay()
-		UpdateRecipeList()
+		QueueRefresh()
 	end
 end)
 
@@ -337,8 +351,7 @@ ESC_Client.UpdateStorageCounts = function(player, counts)
 		end
 	end
 	-- Refresh tradeskill display if open
-	UpdateReagentDisplay()
-	UpdateRecipeList()
+	QueueRefresh()
 	-- Refresh storage window if open
 	if ES_RefreshCurrentView then ES_RefreshCurrentView() end
 end
